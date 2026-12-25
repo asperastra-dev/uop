@@ -1,0 +1,122 @@
+# Builds UOP for Windows, Linux and macOS.
+#
+# A tag such as v0.2.0 makes a draft release with all files. Nobody sees it, and no copy of UOP hears of it,
+# until someone presses Publish on GitHub. A run by hand only leaves the files with the run, to try them.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IS_RELEASE: ${{ github.ref_type == 'tag' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Compare the versions
+        run: |
+          if [ "$IS_RELEASE" = true ]; then
+            node scripts/version.mjs check "$GITHUB_REF_NAME"
+          else
+            node scripts/version.mjs check
+          fi
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            runner: windows-latest
+            bundles: nsis
+          # The oldest one that GitHub has, because the program also runs on newer systems but not on older ones.
+          - name: linux
+            runner: ubuntu-22.04
+            bundles: deb,appimage
+          - name: macos-arm
+            runner: macos-latest
+            bundles: app,dmg
+          # A computer of that kind, so that the tests run on it too.
+          - name: macos-intel
+            runner: macos-26-intel
+            bundles: app,dmg
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: System packages
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - run: npm ci
+      - name: Test
+        run: |
+          npm test
+          cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Build
+        env:
+          # Only a release is signed. Its files can update UOP.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          options=(--bundles "${{ matrix.bundles }}")
+          if [ "$IS_RELEASE" = true ]; then options+=(--config src-tauri/tauri.release.json); fi
+          npm run tauri -- build "${options[@]}"
+      - name: Gather the files
+        run: |
+          mkdir files
+          # By name, because the tools that made the AppImage lie there too.
+          find src-tauri/target -type f -path '*/release/bundle/*' -name 'UOP*' \
+            \( -name '*-setup.exe*' -o -name '*.deb*' -o -name '*.AppImage*' -o -name '*.dmg' -o -name '*.app.tar.gz*' \) \
+            -exec cp {} files/ \;
+          ls -l files
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: files
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          path: builds
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/collect-release.mjs builds release "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          node -p "require('./release/latest.json').notes" > notes.md
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "UOP ${GITHUB_REF_NAME#v}" --notes-file notes.md

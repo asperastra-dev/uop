@@ -1,0 +1,51 @@
+[package]
+name = "uop"
+version = "0.1.0"
+description = "Unified Overview Panel"
+license = "PolyForm-Noncommercial-1.0.0"
+edition = "2021"
+rust-version = "1.90"
+
+[lib]
+name = "uop_lib"
+# The other kinds that Tauri suggests are for phones, and take a gigabyte per build.
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.23"
+netstat2 = "0.11.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.36.1", default-features = false, features = ["system"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
+tempfile = "3"
+time = { version = "0.3", features = ["parsing"] }
+ureq = { version = "3", default-features = false, features = ["json"] }
+uuid = { version = "1", features = ["v4", "v5"] }
+which = "8.0.7"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+[target."cfg(not(windows))".dependencies]
+notify-rust = "4"
+
+[target."cfg(windows)".dependencies]
+tauri-winrt-notification = "0.8"
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+# Keeps development builds small: line numbers for UOP itself, nothing for its dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

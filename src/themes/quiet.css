@@ -1,0 +1,23 @@
+[data-theme="quiet"] {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, Cantarell, sans-serif;
+  --font-mono: Consolas, ui-monospace, "DejaVu Sans Mono", monospace;
+  --bg: light-dark(#fbfbfa, #171918);
+  --panel: light-dark(#ffffff, #1e2120);
+  --panel-border: light-dark(#e6e8e5, #2c302e);
+  --ink: light-dark(#1c1d1d, #ecefed);
+  --muted: light-dark(#626564, #9ca3a0);
+  --line: light-dark(#e6e8e5, #2c302e);
+  --line-strong: light-dark(#8c908d, #69706c);
+  --selected: light-dark(#e9ecea, #272b29);
+  --action: light-dark(#0a6c68, #7accc4);
+  --on-action: light-dark(#ffffff, #0c1f1d);
+  --accent: light-dark(#0a6c68, #7accc4);
+  --well: light-dark(#e9ecea, #0f1110);
+  --bar-1: light-dark(#474c4b, #d5dad8);
+  --bar-2: light-dark(#8d9492, #868d8b);
+  --ok: light-dark(#1d7a45, #6fd39b);
+  --danger: light-dark(#b13620, #f58d76);
+  --focus: light-dark(#1557c0, #7fb0ff);
+  --radius: 14px;
+  --radius-small: 9px;
+}

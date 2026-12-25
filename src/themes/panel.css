@@ -1,0 +1,23 @@
+[data-theme="panel"] {
+  --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+  --bg: light-dark(#dcdbd5, #121211);
+  --panel: light-dark(#f3f2ee, #1f1f1d);
+  --panel-border: transparent;
+  --ink: light-dark(#1c1c1a, #eeede7);
+  --muted: light-dark(#5c5b55, #a5a49c);
+  --line: light-dark(#cfcec7, #33332f);
+  --line-strong: light-dark(#8b8a82, #6d6c65);
+  --selected: light-dark(#f3f2ee, #2a2a27);
+  --action: light-dark(#1c1c1a, #eeede7);
+  --on-action: light-dark(#f3f2ee, #121211);
+  --accent: light-dark(#e4500c, #ff7434);
+  --well: light-dark(#c9c8c1, #0b0b0a);
+  --bar-1: light-dark(#1c1c1a, #eeede7);
+  --bar-2: light-dark(#6b6a64, #96958d);
+  --ok: light-dark(#1d7a45, #5ccf8f);
+  --danger: light-dark(#b02a10, #ff8263);
+  --focus: light-dark(#1557c0, #7fb0ff);
+  --radius: 4px;
+  --radius-small: 3px;
+}
