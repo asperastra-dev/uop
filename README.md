@@ -58,6 +58,13 @@ npm run tauri dev
 `npm run tauri build` makes an installer. Run the tests with `npm test`, and with `cargo test` in `src-tauri`.
 [docs/development.md](docs/development.md) explains the code and the releases.
 
+## Ideas and bugs
+
+[Open an issue](https://github.com/asperastra-dev/uop/issues) for either. Code needs an agreement first, so please write before you change something for UOP. [CONTRIBUTING.md](CONTRIBUTING.md) tells why.
+
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE). In short: use UOP, read its code and change it for any noncommercial purpose. Selling it or using it for commercial work is not allowed.
+[PolyForm Noncommercial 1.0.0](LICENSE) with one addition. In short: use UOP for free, also for your own paid work, read its code, and change it for any noncommercial purpose.
+Selling it, offering it for a fee or making it part of a commercial product is not allowed. The code is there to be read, but UOP is not open source.
+
+The libraries and fonts in UOP keep their own licenses. They are in the program, under **Settings > About > Licenses**.

@@ -1,6 +1,7 @@
 import { type ColorMode, type Settings } from "../api";
 import { DRAWINGS } from "../themes/drawings";
 import { knownTheme, THEMES } from "../themes/themes";
+import { AboutPanel } from "./AboutPanel";
 import { DataPanel } from "./DataPanel";
 import { SECTIONS } from "./registry";
 import { StartupPanel } from "./StartupPanel";
@@ -73,6 +74,7 @@ export function SettingsPage({ settings, dataFolder, onChange }: Props) {
       <StartupPanel settings={settings} onChange={onChange} />
       <UpdatesPanel settings={settings} onChange={onChange} />
       <DataPanel dataFolder={dataFolder} />
+      <AboutPanel />
     </div>
   );
 }

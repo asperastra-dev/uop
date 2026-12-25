@@ -94,6 +94,11 @@ Ctrl+K, or ⌘K on macOS, opens a search over projects, models, services, librar
 - A copy that was not installed cannot replace itself. It tells about the new version and opens its download page.
 - The request holds nothing about the user or the data.
 
+## License
+
+- UOP is free to use, also for the user's own paid work, but must not be sold. Its code can be read, but it is not open source, and code of others is only taken after an agreement about it.
+- Settings shows the license of UOP and the licenses of everything that is in the program. The build gathers them and fails when a library has a license that nobody has checked.
+
 ## Without the internet
 
 UOP is a local program. Only looking for updates and getting them needs the internet. When that fails, nothing appears except a line in Settings, and UOP tries again after 15 minutes. Everything else works as before: projects, sizes, Git state, models, services, ports, tools, the library, and LLM Scheduler on the same computer. A service that needs the internet itself fails like any other: its log and a notification say so. Links open in the browser, which reports that it is offline.

@@ -45,6 +45,11 @@ and says what to press. On Windows, quit UOP from the tray first.
 
 To only get the files for all systems, open **Actions > Release > Run workflow** on GitHub. They stay with that run, and nothing is released.
 
+## Licenses
+
+`scripts/licenses.mjs` gathers the licenses of the libraries and fonts in the program at every build, for **Settings > About**. A build stops when a library has a license
+that is not in its list `KNOWN`. Read that license first: UOP must stay free to be sold by its owner, so no GPL or AGPL, for example.
+
 ## Where things are
 
 - `src/` is the React interface. `src/api.ts` is the only file that calls the Rust side.

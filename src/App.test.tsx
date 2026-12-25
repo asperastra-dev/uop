@@ -1135,3 +1135,23 @@ test("a build without a server for updates offers no check", async () => {
   expect(await screen.findByText(/does not look for updates/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
 });
+
+test("Settings show the license of UOP and those of what it is built with", async () => {
+  vi.doMock("virtual:licenses", () => ({
+    default: {
+      own: "Terms of UOP",
+      libraries: [{ name: "react", version: "19.3.1", license: "MIT", page: "https://www.npmjs.com/package/react", texts: [1] }],
+      texts: ["Other terms", "Terms of react"],
+    },
+  }));
+  backend();
+  render(<App />);
+  await goTo("Settings");
+  await userEvent.click(screen.getByRole("button", { name: "Licenses" }));
+  const dialog = screen.getByRole("dialog");
+  await userEvent.click(await within(dialog).findByText("react"));
+  expect(await within(dialog).findByText("Terms of react")).toBeVisible();
+  expect(within(dialog).queryByText("Other terms")).toBeNull();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

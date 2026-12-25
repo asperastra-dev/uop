@@ -1,4 +1,4 @@
-// The version of UOP is in four files. This changes or compares all of them.
+// The version of UOP is in several files. This changes or compares all of them.
 //   node scripts/version.mjs set 0.2.0
 //   node scripts/version.mjs check          the files agree and CHANGELOG.md tells what is new
 //   node scripts/version.mjs check v0.2.0   the same for a release: the tag fits and updates are set up
@@ -10,6 +10,8 @@ const root = new URL("../", import.meta.url);
 /** Each pattern has the version as its second group. */
 const PLACES = [
   ["package.json", /(^\s*"version": ")([^"]+)/m],
+  ["package-lock.json", /(^\{\s*"name": "uop",\s*"version": ")([^"]+)/],
+  ["package-lock.json", /("": \{\s*"name": "uop",\s*"version": ")([^"]+)/],
   ["src-tauri/tauri.conf.json", /(^\s*"version": ")([^"]+)/m],
   ["src-tauri/Cargo.toml", /(^version = ")([^"]+)/m],
   ["src-tauri/Cargo.lock", /(^name = "uop"\r?\nversion = ")([^"]+)/m],
@@ -26,7 +28,7 @@ function set(version) {
   for (const [file, pattern] of PLACES) {
     writeFileSync(new URL(file, root), read(file).replace(pattern, (_, before) => before + version));
   }
-  console.log(`UOP is ${version} in ${PLACES.length} files now. Tell what is new in CHANGELOG.md.`);
+  console.log(`UOP is ${version} everywhere now. Tell what is new in CHANGELOG.md.`);
 }
 
 function check(tag) {

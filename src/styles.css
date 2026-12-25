@@ -324,6 +324,14 @@ dialog:has(.finder) { margin-top: 12vh; }
 /* Import */
 .import-text { min-height: 150px; font-size: 13px; }
 .update-notes { max-height: 40vh; padding: 12px 14px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); overflow: auto; overflow-wrap: anywhere; white-space: pre-line; user-select: text; }
+.licenses { max-height: 56vh; overflow: auto; overflow-wrap: anywhere; user-select: text; }
+.licenses h3 { margin: 18px 0 6px; font-size: 15px; font-weight: 600; }
+.licenses details { border-top: 1px solid var(--line); }
+.licenses summary { padding: 8px 2px; cursor: pointer; }
+.licenses summary strong { font-weight: 600; }
+.licenses summary .mono { margin-right: 6px; }
+.licenses details > p { margin: 0 2px 8px; font-size: 13px; color: var(--muted); }
+.licenses pre { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); font: 12px/1.5 var(--font-mono); white-space: pre-wrap; }
 .update-progress { display: grid; gap: 6px; }
 .update-progress .meter > div { transition: width 0.2s; }
 

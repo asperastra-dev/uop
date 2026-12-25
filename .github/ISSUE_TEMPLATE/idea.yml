@@ -1,0 +1,11 @@
+name: Idea
+description: Something that UOP could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do, and why?
+      description: Please describe it in words, without code. If you want to write it yourself, say so. See CONTRIBUTING.md.
+    validations:
+      required: true
