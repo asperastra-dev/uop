@@ -3,11 +3,12 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
-import type { Item, Launch, Listener, Measurement, Model, Project, Service, Settings, UpdateStatus } from "./api";
+import type { Item, Launch, Listener, Measurement, Model, Project, Service, ServiceCheck, Settings, UpdateStatus } from "./api";
 import { App } from "./App";
 
 const demo: Project = { id: "1", name: "Demo", path: "C:\\Dev\\demo", cover: null, launchGuide: "Run it", links: [], commands: [] };
 const upToDate: UpdateStatus = { version: "0.1.0", isSetUp: true, canInstall: true, found: null, checkedAt: Date.now(), problem: null };
+const newer = { version: "0.2.0", notes: "", license: null, isNewLicense: false };
 const measured: Measurement = { status: "complete", sizeBytes: 2048, modifiedAt: Date.now() };
 
 /** Stands in for the Rust side. `handlers` replace single commands. */
@@ -31,7 +32,7 @@ function backend(handlers: Record<string, (args: any) => unknown> = {}) {
     follow_scheduler: () => {
       throw { code: "io", message: "LLM Scheduler is not running." };
     },
-    check_addresses: () => [],
+    check_services: () => [],
     list_launches: () => [],
     list_ports: () => [],
     detect_tools: () => [],
@@ -140,7 +141,7 @@ test("a click next to a card closes it, but a form stays open", async () => {
 
 test("a project can take its services along when it is removed", async () => {
   const service: Service = { ...web, projectId: demo.id };
-  const calls = backend({ list_services: () => [service], check_addresses: () => [{ id: service.id, reachable: false }] });
+  const calls = backend({ list_services: () => [service], check_services: () => [{ id: service.id, reachable: false, progress: null }] });
   render(<App />);
   await goTo("Projects");
   await userEvent.click(await screen.findByRole("button", { name: "Demo, details" }));
@@ -175,7 +176,7 @@ const web: Service = {
   launch: { program: "npm", args: ["run", "dev"], stopArgs: [], workingDirectory: null, env: [] },
 };
 const running: Launch = {
-  id: "l1", serviceId: "s1", startedAt: Date.now(), endedAt: null,
+  id: "l1", serviceId: "s1", startedAt: Date.now(), readyAt: Date.now(), endedAt: null,
   outcome: "running", exitCode: null, error: null, process: { pid: 4242 },
 };
 
@@ -184,7 +185,7 @@ test("a service can be launched, and stopped only while UOP runs it", async () =
   const calls = backend({
     list_services: () => [web],
     list_launches: () => launches,
-    check_addresses: () => [{ id: "s1", reachable: true }],
+    check_services: () => [{ id: "s1", reachable: true, progress: null }],
     launch_service: () => { launches = [running]; return running; },
   });
   render(<App />);
@@ -208,10 +209,110 @@ test("a service can be launched, and stopped only while UOP runs it", async () =
 
   // It crashes on its own, and the page follows without a click.
   launches = [{ ...running, outcome: "failed", exitCode: 1, endedAt: Date.now() }];
-  const checks = calls.filter((c) => c.cmd === "check_addresses").length;
+  const checks = calls.filter((c) => c.cmd === "check_services").length;
   await act(() => emit("launches-changed"));
-  await waitFor(() => expect(calls.filter((c) => c.cmd === "check_addresses").length).toBeGreaterThan(checks));
+  await waitFor(() => expect(calls.filter((c) => c.cmd === "check_services").length).toBeGreaterThan(checks));
   expect(await screen.findByRole("button", { name: "Launch Web" })).toBeVisible();
+});
+
+test("a running service says for how long", async () => {
+  const twoHours = Date.now() - 125 * 60_000 - 1000;
+  backend({
+    list_services: () => [web],
+    list_launches: () => [{ ...running, startedAt: twoHours }],
+    check_services: () => [{ id: "s1", reachable: true, progress: null }],
+  });
+  render(<App />);
+  // On Home and in the list.
+  expect(await screen.findByText("Running for 2 h 5 min")).toBeVisible();
+  await goTo("Local Services");
+  expect(await screen.findByText("Running for 2 h 5 min")).toBeVisible();
+});
+
+test("a service that starts says so, with the last line it printed", async () => {
+  let launch: Launch = { ...running, readyAt: null };
+  let progress: ServiceCheck["progress"] = { launchId: "l1", building: true, lastLine: "Compiling uop v0.1.2" };
+  let reachable = false;
+  backend({
+    list_services: () => [web],
+    list_launches: () => [launch],
+    check_services: () => [{ id: "s1", reachable, progress }],
+  });
+  render(<App />);
+  await goTo("Local Services");
+  expect(await screen.findByText("Building")).toBeVisible();
+  expect(screen.getByText("Compiling uop v0.1.2")).toBeVisible();
+
+  progress = { ...progress, building: false, lastLine: null };
+  await act(() => emit("launches-changed"));
+  expect(await screen.findByText("Starting")).toBeVisible();
+  expect(screen.getByText("Nothing answers at the address yet")).toBeVisible();
+
+  reachable = true;
+  launch = { ...launch, readyAt: Date.now() };
+  await act(() => emit("launches-changed"));
+  expect(await screen.findByText("Running")).toBeVisible();
+  // Later silence is something else than a start.
+  reachable = false;
+  await act(() => emit("launches-changed"));
+  expect(await screen.findByText("PID 4242, address not answering")).toBeVisible();
+  // Neither is an address that never answers.
+  launch = { ...launch, readyAt: null, startedAt: Date.now() - 40 * 60_000 };
+  await act(() => emit("launches-changed"));
+  expect(await screen.findByText("Running for 40 min")).toBeVisible();
+});
+
+test("a service can be restarted with one button", async () => {
+  let refuse = true;
+  let launches = [running];
+  const calls = backend({
+    list_services: () => [web],
+    list_launches: () => launches,
+    stop_service: () => {
+      if (refuse) throw { code: "io", message: "The service did not stop." };
+      launches = [];
+    },
+    launch_service: () => { launches = [{ ...running, id: "l2", process: { pid: 5000 } }]; return launches[0]; },
+  });
+  render(<App />);
+  await goTo("Local Services");
+  const restart = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Restart Web" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restart service" }));
+  };
+  await restart();
+  // What did not stop is not launched a second time.
+  expect(await screen.findByRole("alert")).toHaveTextContent("The service did not stop.");
+  expect(calls.some((c) => c.cmd === "launch_service")).toBe(false);
+  refuse = false;
+  await restart();
+  expect(await screen.findByText("PID 5000")).toBeVisible();
+  expect(calls.filter((c) => /^(stop|launch)_service$/.test(c.cmd)).map((c) => c.cmd)).toEqual(["stop_service", "stop_service", "launch_service"]);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the output of the launch before can be read", async () => {
+  let before = "Port 3000 is taken\n";
+  backend({
+    list_services: () => [web],
+    list_launches: () => [running],
+    service_log: ({ previous }) => (previous ? before : "Listening\n"),
+  });
+  render(<App />);
+  await goTo("Local Services");
+  await userEvent.click(await screen.findByRole("button", { name: "Web" }));
+  expect(await screen.findByText("Listening")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show the launch before" }));
+  expect(screen.getByText("Port 3000 is taken")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show the last launch" }));
+  expect(screen.getByText("Listening")).toBeVisible();
+
+  // Without one there is nothing to choose.
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  before = "";
+  await userEvent.click(screen.getByRole("button", { name: "Web" }));
+  expect(await screen.findByText("Listening")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Show the launch before" })).toBeNull();
 });
 
 test("a new service sends its arguments split up", async () => {
@@ -676,7 +777,7 @@ test("a service with a stop command can be stopped while its address answers", a
   let reachable = true;
   const calls = backend({
     list_services: () => [compose, { ...web, id: "s2", name: "Other" }],
-    check_addresses: () => [{ id: "s1", reachable }, { id: "s2", reachable: true }],
+    check_services: () => [{ id: "s1", reachable, progress: null }, { id: "s2", reachable: true, progress: null }],
     stop_service: () => { reachable = false; return null; },
   });
   render(<App />);
@@ -766,7 +867,7 @@ test("Ctrl+K finds services, models and ports and opens them", async () => {
 test("a service card says what would keep it from starting", async () => {
   backend({
     list_services: () => [web],
-    check_addresses: () => [{ id: "s1", reachable: true }],
+    check_services: () => [{ id: "s1", reachable: true, progress: null }],
     check_launch: () => ({ folder: "D:\\gone", folderFound: false, program: "C:\\node\\npm.cmd" }),
     list_ports: () => [{ port: 3000, address: "::", pid: 12, processName: "node.exe" }],
   });
@@ -1066,13 +1167,17 @@ test("a newer version shows in the sidebar and can be installed", async () => {
   const nav = await screen.findByRole("navigation");
   expect(within(nav).queryByRole("button", { name: /^Update/ })).toBeNull();
 
-  status = { ...upToDate, found: { version: "0.2.0", notes: "- A calendar" } };
+  status = { ...upToDate, found: { ...newer, notes: "- A calendar", license: "The usual terms" } };
   await act(() => emit("updates-changed"));
   await userEvent.click(await within(nav).findByRole("button", { name: "Update to 0.2.0" }));
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByText("- A calendar")).toBeVisible();
+  // The same terms are only there to read.
+  await userEvent.click(within(dialog).getByRole("button", { name: "License" }));
+  expect(within(dialog).getByText("The usual terms")).toBeVisible();
+  expect(within(dialog).queryByRole("checkbox")).toBeNull();
 
-  await userEvent.click(within(dialog).getByRole("button", { name: "Install and reopen" }));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Install" }));
   await act(() => emit("update-progress", { step: "downloading", percent: 40 }));
   expect(await within(dialog).findByText("Downloading, 40%")).toBeVisible();
   // It must not disappear and then restart UOP out of nowhere.
@@ -1086,24 +1191,50 @@ test("a newer version shows in the sidebar and can be installed", async () => {
   expect(within(nav).getByRole("button", { name: "Update to 0.2.0" })).toBeVisible();
 });
 
+test("new license terms have to be accepted before the update", async () => {
+  let status: UpdateStatus = { ...upToDate, found: { ...newer, license: "New terms", isNewLicense: true } };
+  const calls = backend({ update_status: () => status, install_update: () => false });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Update to 0.2.0" }));
+  const accept = () => screen.getByRole("checkbox", { name: "I accept the new license terms" });
+  const install = () => screen.getByRole("button", { name: "Accept and install" });
+  expect(install()).toBeDisabled();
+  // It is inside the label of the box, but reading is not accepting.
+  await userEvent.click(screen.getByRole("button", { name: "license terms" }));
+  expect(screen.getByText("New terms")).toBeVisible();
+  expect(accept()).not.toBeChecked();
+  await userEvent.click(accept());
+  expect(install()).toBeEnabled();
+
+  // Yet another version, with terms that nobody has read.
+  status = { ...upToDate, found: { ...newer, version: "0.3.0", license: "Newer terms", isNewLicense: true } };
+  await act(() => emit("updates-changed"));
+  await screen.findByRole("heading", { name: "UOP 0.3.0 is available" });
+  expect(accept()).not.toBeChecked();
+  expect(install()).toBeDisabled();
+  await userEvent.click(accept());
+  await userEvent.click(install());
+  expect(calls.find((c) => c.cmd === "install_update")?.args).toEqual({ acceptedLicense: "Newer terms" });
+});
+
 test("a failed installation says why and offers the download page", async () => {
   const calls = backend({
-    update_status: () => ({ ...upToDate, found: { version: "0.2.0", notes: "" } }),
+    update_status: () => ({ ...upToDate, found: newer }),
     install_update: () => { throw { code: "io", message: "The system did not install it." }; },
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Update to 0.2.0" }));
-  await userEvent.click(screen.getByRole("button", { name: "Install and reopen" }));
+  await userEvent.click(screen.getByRole("button", { name: "Install" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("The system did not install it.");
   await userEvent.click(screen.getByRole("button", { name: "Open the download page" }));
   expect(calls.some((c) => c.cmd === "open_update_page")).toBe(true);
 });
 
 test("a program file that was not installed only gets the download page", async () => {
-  backend({ update_status: () => ({ ...upToDate, canInstall: false, found: { version: "0.2.0", notes: "" } }) });
+  backend({ update_status: () => ({ ...upToDate, canInstall: false, found: newer }) });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Update to 0.2.0" }));
-  expect(screen.queryByRole("button", { name: "Install and reopen" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
   expect(screen.getByRole("button", { name: "Open the download page" })).toBeEnabled();
 });
 

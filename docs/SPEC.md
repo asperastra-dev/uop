@@ -53,8 +53,11 @@ Ctrl+K, or ⌘K on macOS, opens a search over projects, models, services, librar
 - Tell the user with a notification when a service launched by UOP ends on its own with a failure, also while the window is closed. A click on it shows the service. A normal end and a stop from UOP are not reported. The user can turn this off in Settings.
 - Closing the main window or quitting UOP leaves services launched by UOP running. Services can be stopped explicitly, after a confirmation.
 - When UOP reopens, recover the running status of services it can verify it previously launched. **Stop** is available only for verified UOP-managed processes, including those from an earlier session, and for a service with arguments to stop it while its address answers. Prevent duplicate launches when a running instance is known.
+- A running service that UOP launched shows how long it has been running since that launch, also after UOP was closed and opened again. For a service that was started elsewhere the time is not known.
+- **Restart** stops a service and launches it again, after a confirmation. If it does not stop, nothing is launched.
+- A launched service with an address is **Starting** until the address answers for the first time, for at most 30 minutes. It is **Building** while its output says that Cargo or Docker is building, also without an address. Both show the last line of the output.
 - For a service that cannot be identified as UOP-managed, show address reachability when it can be checked. Reachability alone cannot identify the process behind the address. Display an unknown status when the available evidence is insufficient.
-- Keep the last launch of each service: its start time, its result, the exit code when available, and the end of its output. Distinguish a start failure, a running process, a successful exit, and a failure exit. Earlier launches are not kept.
+- Keep the last launch of each service: its start time, its result, the exit code when available, and the end of its output. The output of the launch before that is kept too. Distinguish a start failure, a running process, a successful exit, and a failure exit. Nothing else of earlier launches is kept.
 
 ### Occupied Ports
 
@@ -88,7 +91,8 @@ Ctrl+K, or ⌘K on macOS, opens a search over projects, models, services, librar
 
 - UOP looks for a newer version shortly after it opens and then every six hours, also while it is only in the tray. Settings has a switch for this, a **Check now** button, the running version and the time of the last check.
 - A newer version shows as **Update to** its number above Settings in the sidebar. If nobody is looking at UOP then, a notification tells about it, once per version. UOP never installs anything by itself and shows no window about it.
-- The update window tells what is new. **Install and reopen** downloads the version, checks its signature, installs it and opens UOP again. The download can be cancelled. Data stays, and services keep running. If it fails, UOP goes on as before and offers the download page.
+- The update window tells what is new. **Install** downloads the version, checks its signature, installs it and opens UOP again. The download can be cancelled. Data stays, and services keep running. If it fails, UOP goes on as before and offers the download page.
+- The update window has the license of the new version. When its words are not those of the running version, the user has to tick **I accept the new license terms** before **Accept and install** works. This also covers versions that were skipped. With **Later** the old version stays, under its old terms.
 - Only a file that is signed for exactly the offered version is installed. The private key is never in the repository.
 - People get an installer on Windows, a `.deb` or an AppImage on Linux, and a `.dmg` on macOS, because a bare program file cannot update itself.
 - A copy that was not installed cannot replace itself. It tells about the new version and opens its download page.
@@ -97,6 +101,8 @@ Ctrl+K, or ⌘K on macOS, opens a search over projects, models, services, librar
 ## License
 
 - UOP is free to use, also for the user's own paid work, but must not be sold. Its code can be read, but it is not open source, and code of others is only taken after an agreement about it.
+- Selling it or making it part of a commercial product needs a separate license, which people ask for at asperastra.dev@gmail.com.
+- The installer for Windows shows the license and goes on only after **I Agree**. An update does not show it there, because UOP has asked before if the terms are new.
 - Settings shows the license of UOP and the licenses of everything that is in the program. The build gathers them and fails when a library has a license that nobody has checked.
 
 ## Without the internet
@@ -121,7 +127,7 @@ UOP is a local program. Only looking for updates and getting them needs the inte
 | `settings.json` | Design, light or dark, section visibility, the order of projects, the tray and notifications, whether to look for updates, whether the welcome window was shown, and manually configured tool paths |
 | `launch-history.json` | The last launch of each service and its outcome |
 | `covers/` | Copies of images selected as project covers |
-| `logs/` | Output of the last launch of each service, limited in size |
+| `logs/` | Output of the last two launches of each service, limited in size |
 
 ## Version control
 

@@ -1,12 +1,17 @@
-import type { Launch, Service } from "./api";
-import { formatDate } from "./format";
+import type { Launch, Service, ServiceCheck } from "./api";
+import { formatDate, formatDuration } from "./format";
 
-export type Lamp = "on" | "ring" | "off" | "failed" | "unknown";
+export type Lamp = "on" | "busy" | "ring" | "off" | "failed" | "unknown";
+
+/** Milliseconds. After that a silent address is more likely a wrong one. */
+const STARTING_LIMIT = 30 * 60_000;
 
 export interface Status {
   lamp: Lamp;
   label: string;
   note: string;
+  /** The note is what the service printed last. */
+  quotes?: boolean;
   /** Running, and verified as started by UOP. */
   managed: boolean;
   /** Running or at least answering, with a way for UOP to stop it. */
@@ -14,11 +19,25 @@ export interface Status {
 }
 
 /** What the evidence supports: a verified process first, then the address, then the last launch. */
-export function serviceStatus(service: Service, last: Launch | undefined, reachable: boolean | null | undefined): Status {
+export function serviceStatus(service: Service, last: Launch | undefined, check: ServiceCheck | undefined): Status {
+  const reachable = check?.reachable;
   if (last?.outcome === "running") {
+    // A check from before a restart says nothing about this launch.
+    const progress = check?.progress?.launchId === last.id ? check.progress : null;
+    const line = progress?.lastLine;
+    const ran = Date.now() - last.startedAt;
+    const isStarting = service.address !== null && last.readyAt === null && reachable !== null && ran < STARTING_LIMIT;
+    if (progress?.building || isStarting) {
+      return {
+        lamp: "busy", label: progress?.building ? "Building" : "Starting", managed: true, stoppable: true,
+        note: line ?? "Nothing answers at the address yet", quotes: Boolean(line),
+      };
+    }
     const waiting = service.address !== null && reachable === false;
     const pid = last.process ? `PID ${last.process.pid}` : "";
-    return { lamp: "on", label: "Running", note: waiting ? `${pid}, address not answering` : pid, managed: true, stoppable: true };
+    // Stays up to date, because the check of the services draws it again every few seconds.
+    const time = formatDuration(ran);
+    return { lamp: "on", label: time ? `Running for ${time}` : "Running", note: waiting ? `${pid}, address not answering` : pid, managed: true, stoppable: true };
   }
   const known = (lamp: Lamp, label: string, note: string): Status => ({ lamp, label, note, managed: false, stoppable: false });
   // Containers can outlive the command that started them, and its stop command still ends them.

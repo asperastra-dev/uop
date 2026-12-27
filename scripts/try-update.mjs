@@ -2,6 +2,7 @@
 // this, and offers the next one on a local address. The program is called "UOP Update Test" and has its own data, so an
 // installed UOP is not touched. On Windows, quit the UOP from npm run build:app first, because its file is in the way.
 //   npm run try-update
+//   npm run try-update -- --new-license   the next one has other terms, which have to be accepted
 import { spawnSync } from "node:child_process";
 import { createReadStream, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -102,9 +103,11 @@ try {
   putBack();
 }
 
+const license = readFileSync(join(root, "LICENSE"), "utf8") + (process.argv.includes("--new-license") ? "\nThis line is only a test of new terms.\n" : "");
 const latest = JSON.stringify({
   version: next,
   notes: "This is only a test. After it, Settings shows the new version.",
+  license,
   platforms: { [`${updates}-${arch}`]: { signature: readFileSync(`${second}.sig`, "utf8"), url: `http://127.0.0.1:${PORT}/update` } },
 });
 
@@ -120,7 +123,7 @@ createServer((request, response) => {
 Ready. Leave this window open and
 1. open ${first}
 2. start UOP Update Test and wait ten seconds
-3. press "Update to ${next}" above Settings, then "Install and reopen"
+3. press "Update to ${next}" above Settings, then the button that installs it
 Then Settings > Updates shows ${next}. To see UOP without a server, press Ctrl+C here and then "Check now" there.
 Afterwards uninstall UOP Update Test like any other program.`);
 });

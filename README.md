@@ -65,6 +65,6 @@ npm run tauri dev
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE) with one addition. In short: use UOP for free, also for your own paid work, read its code, and change it for any noncommercial purpose.
-Selling it, offering it for a fee or making it part of a commercial product is not allowed. The code is there to be read, but UOP is not open source.
+Selling it, offering it for a fee or making it part of a commercial product needs a separate license: write to asperastra.dev@gmail.com. The code is there to be read, but UOP is not open source.
 
 The libraries and fonts in UOP keep their own licenses. They are in the program, under **Settings > About > Licenses**.

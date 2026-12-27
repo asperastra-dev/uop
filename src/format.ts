@@ -30,6 +30,14 @@ export function formatDate(ms: number, now = new Date()): string {
   });
 }
 
+/** The two largest units, such as "2 h 5 min". Empty for less than a minute. */
+export function formatDuration(ms: number): string {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const parts = [[Math.floor(minutes / 1440), "d"], [Math.floor(minutes / 60) % 24, "h"], [minutes % 60, "min"]] as const;
+  const first = parts.findIndex(([n]) => n > 0);
+  return first < 0 ? "" : parts.slice(first, first + 2).filter(([n]) => n > 0).map(([n, unit]) => `${n} ${unit}`).join(" ");
+}
+
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }

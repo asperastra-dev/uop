@@ -41,6 +41,8 @@ for (const [build, pattern] of IMAGES) {
   const file = find(build, pattern);
   copyFileSync(file, join(to, basename(file)));
 }
-const latest = { version, notes: notesFor(version), pub_date: new Date().toISOString(), platforms };
+// UOP asks the user to accept the terms when they are not those of the installed version.
+const license = readFileSync(new URL("../LICENSE", import.meta.url), "utf8");
+const latest = { version, notes: notesFor(version), license, pub_date: new Date().toISOString(), platforms };
 writeFileSync(join(to, "latest.json"), JSON.stringify(latest, null, 2));
 console.log(readdirSync(to).join("\n"));

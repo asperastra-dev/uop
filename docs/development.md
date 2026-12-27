@@ -50,6 +50,11 @@ To only get the files for all systems, open **Actions > Release > Run workflow**
 `scripts/licenses.mjs` gathers the licenses of the libraries and fonts in the program at every build, for **Settings > About**. A build stops when a library has a license
 that is not in its list `KNOWN`. Read that license first: UOP must stay free to be sold by its owner, so no GPL or AGPL, for example.
 
+`src-tauri/tauri.windows.conf.json` puts `LICENSE` into the installer. It is only for Windows, because Tauri would also build it into the macOS image, with a tool that Apple no longer maintains.
+
+`latest.json` of a release holds the text of `LICENSE`. UOP compares it with its own, word by word, and has the user accept a new one before the update. So every change of a word there asks
+everyone once: make it only when it matters. `npm run try-update -- --new-license` shows how that looks.
+
 ## Where things are
 
 - `src/` is the React interface. `src/api.ts` is the only file that calls the Rust side.
@@ -64,6 +69,7 @@ that is not in its list `KNOWN`. Read that license first: UOP must stay free to 
   `runtimes.rs` asks the servers that run models what is in memory, `background.rs` keeps UOP in the tray and tells about services that failed, `notify.rs` shows notifications, `updates.rs` finds and installs newer versions. To detect another tool,
   add it to `tools.rs`, `api.ts` and `ToolsPage.tsx`.
 - `src-tauri/src/launcher.rs` starts and stops services and remembers the last launch of each. `process.rs` is the part that differs between systems.
+  `progress.rs` reads from the output of a service whether it is still being built. To add another build tool, add its words there, but only ones that nothing else prints.
 
 ## Search
 
@@ -96,5 +102,5 @@ A new field in saved data needs a serde default and nothing else. To rename or m
 - A program can leave something running elsewhere, like the containers of `docker compose up`. Its service has **Arguments to stop it**,
   such as `compose stop`. **Stop** runs the program with those first and then ends the process. If that fails, nothing is ended and it can be tried again.
   It is also offered when only the address still answers, because containers can outlive the command.
-- The output of the last launch goes to `logs/` in the data folder and is replaced at the next launch. While UOP is open, a log over 10 MB is cut to its last 1 MB.
+- The output of the last launch goes to `logs/` in the data folder. The next launch moves it to `.previous.log`, unless it is empty. While UOP is open, a log over 10 MB is cut to its last 1 MB.
 - The environment variables of a service are saved as plain text in `services.json`. An exported file has their names without the values.

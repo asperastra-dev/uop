@@ -11,6 +11,7 @@ mod paths;
 mod ports;
 mod process;
 mod programs;
+mod progress;
 mod projects;
 mod runtimes;
 mod scan;
@@ -357,8 +358,12 @@ fn stop_service(data: State<'_, AppData>, launcher: State<'_, Launcher>, id: Uui
 }
 
 #[tauri::command(async)]
-fn service_log(launcher: State<'_, Launcher>, id: Uuid) -> Result<String> {
-    launcher.log(id)
+fn service_log(launcher: State<'_, Launcher>, id: Uuid, previous: bool) -> Result<String> {
+    if previous {
+        launcher.previous_log(id)
+    } else {
+        launcher.log(id)
+    }
 }
 
 #[tauri::command(async)]
@@ -379,31 +384,70 @@ fn open_in_browser(app: &tauri::AppHandle, url: tauri::Url) -> Result<()> {
         .map_err(|e| AppError::io(format!("Could not open the browser: {e}")))
 }
 
+/// How a service is doing now.
 #[derive(Serialize)]
-struct Reachability {
+#[serde(rename_all = "camelCase")]
+struct ServiceCheck {
     id: Uuid,
-    /// `None` when it could not be checked.
+    /// `None` without an address, or when it could not be checked.
     reachable: Option<bool>,
+    /// What the launch that runs is busy with.
+    progress: Option<LaunchProgress>,
 }
 
-/// Checks the address of every service that has one.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LaunchProgress {
+    launch_id: Uuid,
+    building: bool,
+    last_line: Option<String>,
+}
+
+/// Checks the address of every service that has one, and reads what running services print.
 #[tauri::command(async)]
-fn check_addresses(data: State<'_, AppData>) -> Result<Vec<Reachability>> {
+fn check_services(
+    data: State<'_, AppData>,
+    launcher: State<'_, Launcher>,
+) -> Result<Vec<ServiceCheck>> {
     let services = data.lock().services.list()?;
-    Ok(thread::scope(|scope| {
-        let checks: Vec<_> = services
-            .iter()
-            .filter_map(|s| Some((s.id, s.input.address.as_deref()?)))
-            .map(|(id, address)| (id, scope.spawn(move || services::is_reachable(address))))
-            .collect();
-        checks
-            .into_iter()
-            .map(|(id, check)| Reachability {
-                id,
-                reachable: check.join().unwrap_or(None),
-            })
-            .collect()
-    }))
+    // Before the addresses, so that an answer never counts for a launch that came after it.
+    // Launches that cannot be read are reported by their list, and the addresses still count.
+    let mut running = launcher.progress().unwrap_or_default();
+    let reachable: Vec<Option<bool>> = thread::scope(|scope| {
+        let check = |s: &Service| {
+            let address = s.input.address.clone()?;
+            Some(scope.spawn(move || services::is_reachable(&address)))
+        };
+        let checks: Vec<_> = services.iter().map(check).collect();
+        let answer = |check: Option<thread::ScopedJoinHandle<_>>| check?.join().unwrap_or(None);
+        checks.into_iter().map(answer).collect()
+    });
+    let mut ready = vec![];
+    let checks = services
+        .iter()
+        .zip(reachable)
+        .map(|(service, reachable)| {
+            let place = running.iter().position(|(l, _)| l.service_id == service.id);
+            let progress = place.map(|i| running.swap_remove(i)).map(|(launch, p)| {
+                if reachable == Some(true) && launch.ready_at.is_none() {
+                    ready.push(launch.id);
+                }
+                LaunchProgress {
+                    launch_id: launch.id,
+                    building: p.building,
+                    last_line: p.last_line,
+                }
+            });
+            ServiceCheck {
+                id: service.id,
+                reachable,
+                progress,
+            }
+        })
+        .collect();
+    // Tried again with the next check.
+    let _ = launcher.mark_ready(&ready);
+    Ok(checks)
 }
 
 /// Models that a server on this computer has in memory now.
@@ -694,8 +738,8 @@ async fn check_updates(app: tauri::AppHandle) -> Result<()> {
 
 /// `false` when it was cancelled. After it is installed, UOP opens again by itself.
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle) -> Result<bool> {
-    updates::install(&app).await
+async fn install_update(app: tauri::AppHandle, accepted_license: Option<String>) -> Result<bool> {
+    updates::install(&app, accepted_license.as_deref()).await
 }
 
 #[tauri::command(async)]
@@ -843,7 +887,7 @@ pub fn run() {
             stop_service,
             service_log,
             open_service,
-            check_addresses,
+            check_services,
             loaded_models,
             list_library,
             save_library_item,

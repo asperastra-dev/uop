@@ -151,6 +151,7 @@ mod tests {
                 id: Uuid::new_v4(),
                 service_id: Uuid::new_v4(),
                 started_at: 1,
+                ready_at: None,
                 ended_at: Some(2),
                 outcome,
                 exit_code,

@@ -32,6 +32,8 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(20);
 const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 /// GitHub gives this file of the latest release. The page of that release is above it.
 const LATEST_FILE: &str = "/download/latest.json";
+/// The terms of this version.
+const LICENSE: &str = include_str!("../../LICENSE");
 
 #[derive(Default)]
 pub struct Updates(Mutex<State>);
@@ -68,9 +70,24 @@ pub struct Status {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Found {
     version: String,
     notes: String,
+    /// The terms of that version. `None` when the server does not tell them.
+    license: Option<String>,
+    /// They are not the ones of this version, so the user has to accept them first.
+    is_new_license: bool,
+}
+
+/// `scripts/collect-release.mjs` puts the terms next to the version.
+fn license_of(update: &Update) -> Option<&str> {
+    update.raw_json.get("license")?.as_str()
+}
+
+/// Compares the words. Where lines break makes no difference.
+fn is_new_license(license: Option<&str>) -> bool {
+    license.is_some_and(|l| !l.split_whitespace().eq(LICENSE.split_whitespace()))
 }
 
 pub fn status(app: &AppHandle) -> Status {
@@ -83,6 +100,8 @@ pub fn status(app: &AppHandle) -> Status {
         found: state.found.as_ref().map(|update| Found {
             version: update.version.clone(),
             notes: update.body.clone().unwrap_or_default(),
+            license: license_of(update).map(String::from),
+            is_new_license: is_new_license(license_of(update)),
         }),
         checked_at: state.checked_at,
         problem: state.problem.clone(),
@@ -230,7 +249,8 @@ fn tell(app: &AppHandle) {
 
 /// Downloads and installs the version that was found, then opens UOP again.
 /// It only comes back when that did not work, or with `false` when it was cancelled.
-pub async fn install(app: &AppHandle) -> Result<bool> {
+/// `accepted` are the new terms that the user has agreed to.
+pub async fn install(app: &AppHandle, accepted: Option<&str>) -> Result<bool> {
     if !can_install(app) {
         return Err(AppError::invalid("This copy of UOP cannot replace itself."));
     }
@@ -242,6 +262,13 @@ pub async fn install(app: &AppHandle) -> Result<bool> {
         }
         let update = state.found.clone();
         let update = update.ok_or_else(|| AppError::not_found("There is no newer version."))?;
+        // Also when a check has found yet another version since the user agreed.
+        let license = license_of(&update);
+        if is_new_license(license) && license != accepted {
+            return Err(AppError::invalid(
+                "This version has new license terms. Accept them first.",
+            ));
+        }
         state.installing = true;
         update
     };
@@ -360,6 +387,15 @@ mod tests {
         ] {
             assert_eq!(is_in_app(Path::new(path)), is_whole, "{path}");
         }
+    }
+
+    #[test]
+    fn only_other_words_make_a_new_license() {
+        assert!(!is_new_license(None));
+        assert!(!is_new_license(Some(LICENSE)));
+        assert!(!is_new_license(Some(&LICENSE.replace('\n', "\r\n"))));
+        assert!(is_new_license(Some(&format!("{LICENSE}One more rule."))));
+        assert!(is_new_license(Some("")));
     }
 
     #[test]

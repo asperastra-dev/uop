@@ -75,7 +75,7 @@ function Lines(reading: DiskReading) {
   );
 }
 
-/** Nine bars, lit while UOP runs the service. */
+/** Nine bars, lit while UOP runs the service, and some of them while it starts. */
 function Bars({ lamp }: { lamp: Lamp }) {
   return <span className={`dial ${lamp}`} aria-hidden="true" />;
 }

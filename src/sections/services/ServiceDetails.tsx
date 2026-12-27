@@ -41,14 +41,16 @@ export function ServiceDetails({ id }: { id: string }) {
         {last && <div><dt>Last launch</dt><dd>{formatDate(last.startedAt)}</dd></div>}
       </dl>
       {launch && !managed && <LaunchChecks service={service} />}
-      {last && last.outcome !== "startFailed" && <Output id={service.id} running={last.outcome === "running"} />}
+      {last && last.outcome !== "startFailed" && <Output key={last.id} id={service.id} running={last.outcome === "running"} />}
     </DetailsDialog>
   );
 }
 
-/** What the last launch printed, followed while the service runs. */
+/** What the last launch printed, followed while the service runs, and what the one before it did. */
 function Output({ id, running }: { id: string; running: boolean }) {
   const [text, setText] = useState<string | null>(null);
+  const [previous, setPrevious] = useState("");
+  const [showsPrevious, setShowsPrevious] = useState(false);
   const box = useRef<HTMLPreElement>(null);
   const atEnd = useRef(true);
 
@@ -66,17 +68,31 @@ function Output({ id, running }: { id: string; running: boolean }) {
     };
   }, [id, running]);
 
+  useEffect(() => {
+    // Not worth an error, because the output that matters most is there.
+    api.serviceLog(id, true).then((log) => setPrevious(stripAnsi(log).trimEnd()), () => {});
+  }, [id]);
+
   // Follow new lines, unless someone scrolled up to read.
   useEffect(() => {
     if (box.current && atEnd.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [text]);
+  }, [text, showsPrevious]);
+
+  const show = (value: boolean) => {
+    // The end is what matters, also of the other one.
+    atEnd.current = true;
+    setShowsPrevious(value);
+  };
 
   return (
     <section className="field">
-      <h3 className="label">Output of the last launch</h3>
+      <div className="panel-head">
+        <h3 className="label">{showsPrevious ? "Output of the launch before" : "Output of the last launch"}</h3>
+        {previous && <button type="button" className="link" onClick={() => show(!showsPrevious)}>{showsPrevious ? "Show the last launch" : "Show the launch before"}</button>}
+      </div>
       <pre className="output mono" ref={box} tabIndex={0} onScroll={({ currentTarget: e }) => {
         atEnd.current = e.scrollHeight - e.scrollTop - e.clientHeight < 24;
-      }}>{text === null ? "" : text.trimEnd() || "Nothing printed"}</pre>
+      }}>{showsPrevious ? previous : text === null ? "" : text.trimEnd() || "Nothing printed"}</pre>
     </section>
   );
 }

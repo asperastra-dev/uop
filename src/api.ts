@@ -141,11 +141,27 @@ export interface Launch {
   id: string;
   serviceId: string;
   startedAt: number;
+  /** When the address of the service answered for the first time since then. */
+  readyAt: number | null;
   endedAt: number | null;
   outcome: "startFailed" | "running" | "succeeded" | "failed" | "stopped" | "unknown";
   exitCode: number | null;
   error: string | null;
   process: { pid: number } | null;
+}
+
+/** How a service is doing now. */
+export interface ServiceCheck {
+  id: string;
+  /** `null` without an address, or when it could not be checked. */
+  reachable: boolean | null;
+  /** What the launch that runs is busy with. */
+  progress: {
+    launchId: string;
+    /** Cargo or Docker is still making the program. */
+    building: boolean;
+    lastLine: string | null;
+  } | null;
 }
 
 /** What a launch would use, looked up without starting anything. */
@@ -258,6 +274,15 @@ export interface Autostart {
   enabled: boolean;
 }
 
+export interface FoundUpdate {
+  version: string;
+  notes: string;
+  /** The terms of that version. `null` when the server does not tell them. */
+  license: string | null;
+  /** They are not the ones of the version that runs now, so the user has to accept them first. */
+  isNewLicense: boolean;
+}
+
 /** What is known about newer versions of UOP. */
 export interface UpdateStatus {
   /** The one that runs now. */
@@ -266,7 +291,7 @@ export interface UpdateStatus {
   isSetUp: boolean;
   /** False for a program file that was not installed, which cannot replace itself. */
   canInstall: boolean;
-  found: { version: string; notes: string } | null;
+  found: FoundUpdate | null;
   /** When an answer came the last time. */
   checkedAt: number | null;
   /** Why the last check failed. */
@@ -348,9 +373,10 @@ export const api = {
   launchService: (id: string) => invoke<Launch>("launch_service", { id }),
   checkLaunch: (id: string) => invoke<LaunchCheck | null>("check_launch", { id }),
   stopService: (id: string) => invoke<void>("stop_service", { id }),
-  serviceLog: (id: string) => invoke<string>("service_log", { id }),
+  /** What the last launch printed, or the one before it. */
+  serviceLog: (id: string, previous = false) => invoke<string>("service_log", { id, previous }),
   openService: (id: string) => invoke<void>("open_service", { id }),
-  checkAddresses: () => invoke<{ id: string; reachable: boolean | null }[]>("check_addresses"),
+  checkServices: () => invoke<ServiceCheck[]>("check_services"),
   listLibrary: () => invoke<Item[]>("list_library"),
   saveItem: (id: string | null, input: ItemInput) => invoke<Item>("save_library_item", { id, input }),
   removeItem: (id: string) => invoke<void>("remove_library_item", { id }),
@@ -379,7 +405,8 @@ export const api = {
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   checkUpdates: () => invoke<void>("check_updates"),
   /** UOP opens again after it. Comes back only with an error, or with `false` when it was cancelled. */
-  installUpdate: () => invoke<boolean>("install_update"),
+  /** With the new terms that the user has accepted, if there are any. */
+  installUpdate: (acceptedLicense: string | null) => invoke<boolean>("install_update", { acceptedLicense }),
   cancelUpdate: () => invoke<void>("cancel_update"),
   openUpdatePage: () => invoke<void>("open_update_page"),
   onUpdatesChanged: (handler: () => void) => listen("updates-changed", handler),

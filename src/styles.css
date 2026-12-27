@@ -161,11 +161,16 @@ th.port { font-weight: 400; }
 /* Status */
 .lamp { flex: none; color: var(--muted); }
 .lamp.on, .lamp.ring { color: var(--ok); }
+.lamp.busy { color: var(--accent); }
 .lamp.failed { color: var(--danger); }
 .status { display: flex; gap: 9px; }
 .status .lamp { margin-top: 5px; }
-.status strong { font-weight: 600; }
+.status strong { font-weight: 600; white-space: nowrap; }
+.status > div { flex: 1; min-width: 0; }
 .status .note { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+/* Its text has no say in the width of the column, which would jump with every new line. */
+.status .quote { width: 0; min-width: 100%; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.status:has(.quote) { min-width: 220px; }
 
 /* Models in memory */
 .loaded-mark { display: flex; align-items: center; gap: 7px; margin-top: 2px; font-size: 13px; font-weight: 400; }
@@ -191,6 +196,8 @@ th.port { font-weight: 400; }
 .lamp-line { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .dial { width: 95px; height: 24px; margin-bottom: 8px; color: var(--line-strong); background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 11.250px); }
 .dial.on { color: var(--accent); }
+/* Four of the nine bars. */
+.dial.busy { background: linear-gradient(90deg, var(--accent) 39px, var(--line-strong) 39px); mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 11.250px); }
 
 
 /* Tools */
@@ -331,7 +338,11 @@ dialog:has(.finder) { margin-top: 12vh; }
 .licenses summary strong { font-weight: 600; }
 .licenses summary .mono { margin-right: 6px; }
 .licenses details > p { margin: 0 2px 8px; font-size: 13px; color: var(--muted); }
-.licenses pre { margin: 0 0 12px; padding: 12px 14px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); font: 12px/1.5 var(--font-mono); white-space: pre-wrap; }
+.license { max-height: 32vh; overflow: auto; overflow-wrap: anywhere; user-select: text; }
+.check .link { font-size: inherit; color: inherit; }
+.licenses pre { margin: 0 0 12px; }
+.license { margin: 0; }
+.licenses pre, .license { padding: 12px 14px; border-radius: var(--radius-small); background: color-mix(in srgb, var(--ink) 6%, var(--panel)); font: 12px/1.5 var(--font-mono); white-space: pre-wrap; }
 .update-progress { display: grid; gap: 6px; }
 .update-progress .meter > div { transition: width 0.2s; }
 

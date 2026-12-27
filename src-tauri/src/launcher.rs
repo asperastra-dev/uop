@@ -21,6 +21,7 @@ use crate::{
     error::{AppError, Result},
     process::{self, ProcessId},
     programs,
+    progress::{self, Progress},
     projects::Project,
     services::{LaunchSettings, Service},
     storage::JsonFile,
@@ -55,6 +56,9 @@ pub struct Launch {
     pub service_id: Uuid,
     /// Milliseconds since the Unix epoch, like every time in UOP.
     pub started_at: u64,
+    /// When the address of the service answered for the first time since then.
+    #[serde(default)]
+    pub ready_at: Option<u64>,
     #[serde(default)]
     pub ended_at: Option<u64>,
     pub outcome: Outcome,
@@ -167,6 +171,7 @@ impl Launcher {
             id: Uuid::new_v4(),
             service_id: service.id,
             started_at: now(),
+            ready_at: None,
             ended_at: None,
             outcome: Outcome::Running,
             exit_code: None,
@@ -226,7 +231,13 @@ impl Launcher {
         fs::create_dir_all(&self.0.logs).map_err(log_error)?;
         let args = |launch: &LaunchSettings| launch.args.clone();
         let mut command = self.command(service, project, args)?;
-        File::create(self.log_path(service.id)).map_err(log_error)?;
+        let log = self.log_path(service.id);
+        // An empty one says less than the one that was kept before.
+        if fs::metadata(&log).is_ok_and(|m| m.len() > 0) {
+            // If this fails, only the older output is lost.
+            let _ = fs::rename(&log, self.previous_log_path(service.id));
+        }
+        File::create(log).map_err(log_error)?;
         self.log_output(&mut command, service.id)?;
         process::spawn(&mut command).map_err(|e| start_error(&command, e))
     }
@@ -367,14 +378,40 @@ impl Launcher {
 
     /// The end of what the last launch printed.
     pub fn log(&self, service: Uuid) -> Result<String> {
-        let read = || -> std::io::Result<String> {
-            let bytes = tail(&mut File::open(self.log_path(service))?, LOG_TAIL_BYTES)?;
-            Ok(String::from_utf8_lossy(&bytes).into_owned())
+        read_log(&self.log_path(service))
+    }
+
+    /// The same for the launch before. Empty when there was none.
+    pub fn previous_log(&self, service: Uuid) -> Result<String> {
+        read_log(&self.previous_log_path(service))
+    }
+
+    /// What each running service is busy with.
+    pub fn progress(&self) -> Result<Vec<(Launch, Progress)>> {
+        let mut launches = self.list()?;
+        launches.retain(|l| l.outcome == Outcome::Running);
+        let read = |l: Launch| {
+            // Without its log there is nothing to tell.
+            let log = self.log(l.service_id).unwrap_or_default();
+            let progress = progress::read(&log);
+            (l, progress)
         };
-        match read() {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-            other => other.map_err(|e| AppError::io(format!("Could not read the log: {e}"))),
+        Ok(launches.into_iter().map(read).collect())
+    }
+
+    /// Remembers that the addresses of these launches answer. Only the first time counts.
+    pub fn mark_ready(&self, ready: &[Uuid]) -> Result<()> {
+        if ready.is_empty() {
+            return Ok(());
         }
+        self.launches()?.file.update(|launches| {
+            for launch in launches.iter_mut().filter(|l| ready.contains(&l.id)) {
+                launch.ready_at.get_or_insert_with(now);
+            }
+            Ok(())
+        })?;
+        (self.0.changed)(None);
+        Ok(())
     }
 
     /// Keeps logs from filling the disk. Services write to them directly, also while
@@ -389,6 +426,7 @@ impl Launcher {
     /// Leftovers of a removed service are harmless, so a failure here is not reported.
     pub fn forget(&self, service: Uuid) {
         let _ = fs::remove_file(self.log_path(service));
+        let _ = fs::remove_file(self.previous_log_path(service));
         let _ = lock(&self.0.launches).file.update(|launches| {
             launches.retain(|l| l.service_id != service);
             Ok(())
@@ -397,6 +435,10 @@ impl Launcher {
 
     fn log_path(&self, service: Uuid) -> PathBuf {
         self.0.logs.join(format!("{service}.log"))
+    }
+
+    fn previous_log_path(&self, service: Uuid) -> PathBuf {
+        self.0.logs.join(format!("{service}.previous.log"))
     }
 
     /// Records the end of a launch. Only the first report of an end counts.
@@ -473,6 +515,16 @@ fn log_error(e: std::io::Error) -> AppError {
 fn start_error(command: &Command, e: std::io::Error) -> AppError {
     let program = Path::new(command.get_program()).display();
     AppError::io(format!("{program} could not be started: {e}"))
+}
+
+/// The end of a log. Empty when it does not exist.
+fn read_log(path: &Path) -> Result<String> {
+    let read = || tail(&mut File::open(path)?, LOG_TAIL_BYTES);
+    match read() {
+        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(AppError::io(format!("Could not read the log: {e}"))),
+    }
 }
 
 /// The last bytes of a file.
@@ -709,6 +761,44 @@ mod tests {
         assert_eq!(l.list().unwrap().len(), 2);
         l.forget(a.id);
         assert_eq!(l.list().unwrap()[0].service_id, b.id);
+    }
+
+    #[test]
+    fn the_output_of_the_launch_before_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = launcher(&dir);
+        let mut s = service("");
+        let mut run = |script: &str| {
+            s.input.launch.as_mut().unwrap().args[1] = script.into();
+            wait_for_end(&l, l.launch(&s, None).unwrap().id);
+            let trimmed = |log: Result<String>| log.unwrap().trim().to_string();
+            (trimmed(l.log(s.id)), trimmed(l.previous_log(s.id)))
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(run("echo one"), pair("one", ""));
+        assert_eq!(run("echo two"), pair("two", "one"));
+        assert_eq!(run("exit 0"), pair("", "two"));
+        // A launch that said nothing does not push out one that did.
+        assert_eq!(run("echo four"), pair("four", "two"));
+        l.forget(s.id);
+        assert_eq!(l.previous_log(s.id).unwrap(), "");
+    }
+
+    #[test]
+    fn a_launch_is_ready_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let l = launcher(&dir);
+        let s = long_running();
+        let id = l.launch(&s, None).unwrap().id;
+        assert_eq!(l.progress().unwrap()[0].0.ready_at, None);
+        l.mark_ready(&[id]).unwrap();
+        let ready = l.progress().unwrap()[0].0.ready_at;
+        assert!(ready.is_some());
+        thread::sleep(Duration::from_millis(5));
+        l.mark_ready(&[id]).unwrap();
+        assert_eq!(l.progress().unwrap()[0].0.ready_at, ready);
+        l.stop(&s, None).unwrap();
+        assert!(l.progress().unwrap().is_empty());
     }
 
     #[test]
